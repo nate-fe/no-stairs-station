@@ -105,7 +105,7 @@ export default function App() {
             <AlertTitle className="text-xl font-bold">
               {TRAIN.platform} 타는 곳, {TRAIN.car} 앞에 도착했어요
             </AlertTitle>
-            <AlertDescription className="text-base text-emerald-950">
+            <AlertDescription className="text-base text-pretty text-emerald-950">
               계단 없이 왔어요. 출발까지 약 {fmtMin(toDeparture)}분 남았어요.
             </AlertDescription>
           </Alert>
@@ -120,11 +120,11 @@ export default function App() {
                 ? "계단 없는 길로는 이 열차를 놓쳐요"
                 : firstTrap?.trap ?? "계단·에스컬레이터 표지를 따라가지 마세요"}
             </AlertTitle>
-            <AlertDescription className="mt-2 text-base text-current">
+            <AlertDescription className="mt-2 text-base text-pretty text-current">
               {level === "late" ? (
                 <>
                   남은 길은 약 {fmtMin(routeSec)}분, 출발은 {fmtMin(toDeparture)}분 뒤예요.
-                  아래 <b>‘역무원에게 보여 줄 화면’</b>을 눌러 도움을 받으세요.
+                  아래 <b>‘역무원에게 보이기’</b>를 눌러 도움을 받으세요.
                 </>
               ) : (
                 <>
@@ -155,7 +155,7 @@ export default function App() {
             1호선에서 내린 지금부터, 엘리베이터만 타고 가는 길이에요.
           </p>
           <div className="flex items-center gap-3 pt-1">
-            <Progress value={progress} className="flex-1" aria-label="진행" />
+            <Progress value={progress} className="flex-1 [&_[data-slot=progress-track]]:h-2 [&_[data-slot=progress-track]]:bg-neutral-300 [&_[data-slot=progress-indicator]]:bg-emerald-700" aria-label="진행" />
             <span className="text-sm font-medium text-neutral-800 tabular-nums">
               {Math.min(current, STEPS.length)}/{STEPS.length}
             </span>
@@ -336,7 +336,7 @@ export default function App() {
                 <Button size="lg" variant="secondary" className="h-12 flex-1 text-base" />
               }
             >
-              <HelpCircle /> 어디인지 모르겠어요
+              <HelpCircle /> 여기가 어디죠?
             </DialogTrigger>
             <DialogContent className="max-h-[85svh] overflow-y-auto">
               <DialogHeader>
@@ -376,9 +376,9 @@ export default function App() {
 
           <Dialog open={helpCard} onOpenChange={setHelpCard}>
             <DialogTrigger
-              render={<Button size="lg" variant="outline" className="h-12 text-base" />}
+              render={<Button size="lg" variant="outline" className="h-12 flex-1 text-base" />}
             >
-              역무원에게 보여 줄 화면
+              역무원에게 보이기
             </DialogTrigger>
             <DialogContent className="sm:max-w-md">
               <DialogHeader>
