@@ -10,6 +10,8 @@ export type Step = {
   look: string[]
   trap?: string
   seat?: string
+  /** 엘리베이터가 멈췄을 때 돌아가는 길 (예시). 없으면 역무원 도움으로 넘긴다. */
+  alt?: { title: string; extraSec: number }
 }
 
 /** 지팡이를 짚고 천천히 걷는 속도 가정 (예시). 기존 길찾기 앱의 보행 가정보다 느리게 잡았다. */
@@ -40,6 +42,7 @@ export const STEPS: Step[] = [
     elevator: true,
     look: ["버튼 옆 ‘B1 대합실 · 기차 타는 곳’ 글자"],
     trap: "‘1층 · 출구’ 버튼을 누르면 역 밖으로 나가요.",
+    alt: { title: "승강장 끝(10-4 기둥 쪽) 엘리베이터 ①-2를 타세요", extraSec: 180 },
   },
   {
     id: "s3",
@@ -58,6 +61,7 @@ export const STEPS: Step[] = [
     meters: 0,
     elevator: true,
     look: ["엘리베이터 앞 ‘맞이방 · KTX’ 안내"],
+    alt: { title: "개찰구 왼쪽 끝 장애인 화장실 옆 엘리베이터 ②-2를 타세요", extraSec: 240 },
   },
   {
     id: "s5",
@@ -80,21 +84,24 @@ export const STEPS: Step[] = [
 ]
 
 /** 지금 눈에 보이는 것 → 몇 번째 단계에 있는지. 길을 잃었을 때 스스로 자리를 찾는 데 쓴다. */
-export const LANDMARKS: { label: string; stepIndex: number }[] = [
-  { label: "선로와 지하철, 노란 기둥", stepIndex: 0 },
-  { label: "엘리베이터 문 앞이에요", stepIndex: 1 },
-  { label: "편의점과 개찰구", stepIndex: 2 },
-  { label: "‘맞이방 · KTX’ 안내가 붙은 엘리베이터", stepIndex: 3 },
-  { label: "천장에 매달린 큰 전광판", stepIndex: 4 },
-  { label: "기차가 서 있는 승강장", stepIndex: 5 },
+// 매칭 규칙: 한 장소에서만 보이는 것을 고르게 하고, 헷갈릴 수 있는 것(엘리베이터 문)은
+// 함께 보이는 ‘구별 단서’로 나눈다. 고르면 그 단계의 처음으로 자리를 옮긴다.
+export const LANDMARKS: { label: string; clue: string; stepIndex: number }[] = [
+  { label: "선로와 지하철, 노란 기둥", clue: "바닥에 ‘1호선’ 글자. 지하 2층 승강장이에요.", stepIndex: 0 },
+  { label: "엘리베이터 문, 옆에 ‘B2’ 층 표시", clue: "지하 승강장의 엘리베이터 ①이에요.", stepIndex: 1 },
+  { label: "편의점과 개찰구", clue: "지하 1층 대합실에만 있어요.", stepIndex: 2 },
+  { label: "엘리베이터 문, 앞에 ‘맞이방 · KTX’ 안내", clue: "대합실 끝의 엘리베이터 ②예요.", stepIndex: 3 },
+  { label: "천장에 매달린 큰 전광판", clue: "2층 맞이방에만 있어요.", stepIndex: 4 },
+  { label: "기차가 서 있는 승강장", clue: "KTX 타는 곳이에요. 바닥의 호차 번호를 찾으세요.", stepIndex: 5 },
 ]
 
-export function stepSeconds(s: Step) {
-  return s.meters / PACE_M_PER_SEC + (s.elevator ? ELEVATOR_SEC : 0)
+export function stepSeconds(s: Step, broken: ReadonlySet<string> = new Set()) {
+  const base = s.meters / PACE_M_PER_SEC + (s.elevator ? ELEVATOR_SEC : 0)
+  return base + (broken.has(s.id) && s.alt ? s.alt.extraSec : 0)
 }
 
-export function remainingRouteSeconds(fromIndex: number) {
-  return STEPS.slice(fromIndex).reduce((sum, s) => sum + stepSeconds(s), 0)
+export function remainingRouteSeconds(fromIndex: number, broken: ReadonlySet<string> = new Set()) {
+  return STEPS.slice(fromIndex).reduce((sum, s) => sum + stepSeconds(s, broken), 0)
 }
 
 export function fmtMin(sec: number) {

@@ -5,6 +5,7 @@ import {
   Armchair,
   CheckCircle2,
   Clock,
+  Construction,
   Eye,
   HelpCircle,
   MapPin,
@@ -70,6 +71,10 @@ export default function App() {
   const [open, setOpen] = useState<string[]>([STEPS[0].id])
   const [lostOpen, setLostOpen] = useState(false)
   const [helpCard, setHelpCard] = useState(false)
+  // 멈춘 엘리베이터가 있는 단계. 대안 길이 있으면 그 시간만큼 남은 길이 늘어난다.
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set())
+  // 길을 잃었을 때 고른 것. 어떤 단서로 어느 단계라고 판단했는지 보여 준다.
+  const [located, setLocated] = useState<(typeof LANDMARKS)[number] | null>(null)
 
   const arrived = current >= STEPS.length
 
@@ -79,7 +84,7 @@ export default function App() {
     return () => clearInterval(t)
   }, [arrived])
 
-  const routeSec = remainingRouteSeconds(current)
+  const routeSec = remainingRouteSeconds(current, broken)
   const slack = toDeparture - routeSec
   const level = levelOf(slack)
   const step = STEPS[current]
@@ -90,7 +95,17 @@ export default function App() {
     [current],
   )
 
+  function toggleBroken(id: string) {
+    setBroken((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
   function goTo(index: number) {
+    setLocated(null)
     setCurrent(index)
     if (index < STEPS.length) setOpen([STEPS[index].id])
   }
@@ -162,6 +177,18 @@ export default function App() {
           </div>
         </header>
 
+        {located && !arrived && (
+          <Alert className="border-2 border-sky-700 bg-sky-50 px-4 py-3 text-sky-950">
+            <MapPin className="size-5!" />
+            <AlertTitle className="text-base font-bold">
+              ‘{located.label}’이 보인다면 {located.stepIndex + 1}단계예요
+            </AlertTitle>
+            <AlertDescription className="text-base text-pretty text-sky-950">
+              구별 단서: {located.clue} 아래 ‘지금 할 일’부터 이어 가세요.
+            </AlertDescription>
+          </Alert>
+        )}
+
         {/* 2. 지금 할 일 */}
         {!arrived && (
           <Card className="border-2 border-neutral-900 py-5">
@@ -169,12 +196,14 @@ export default function App() {
               <CardDescription className="flex items-center gap-1.5 text-sm font-medium text-neutral-700">
                 <MapPin className="size-4" /> 지금 할 일 · {step.floor}
               </CardDescription>
-              <CardTitle className="text-xl leading-snug font-bold">{step.title}</CardTitle>
+              <CardTitle className="text-xl leading-snug font-bold">
+                {broken.has(step.id) && step.alt ? step.alt.title : step.title}
+              </CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 px-5 text-base">
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-neutral-800">
                 <span className="flex items-center gap-1">
-                  <Clock className="size-4" /> 약 {fmtMin(stepSeconds(step))}분
+                  <Clock className="size-4" /> 약 {fmtMin(stepSeconds(step, broken))}분
                 </span>
                 {step.meters > 0 && <span>{step.meters}m</span>}
                 {step.elevator && (
@@ -197,6 +226,32 @@ export default function App() {
                 <p className="flex items-center gap-1.5 text-neutral-800">
                   <Armchair className="size-4" /> 쉬어 갈 곳: {step.seat}
                 </p>
+              )}
+              {step.elevator && broken.has(step.id) && (
+                <Alert className="border-red-700 bg-red-50 px-3 py-3 text-red-950">
+                  <Construction className="size-5!" />
+                  <AlertTitle className="text-base font-bold">
+                    {step.alt
+                      ? `멈춘 엘리베이터 대신 돌아가는 길: 약 ${fmtMin(step.alt.extraSec)}분 더 걸려요`
+                      : "돌아갈 엘리베이터가 없어요"}
+                  </AlertTitle>
+                  <AlertDescription className="text-base text-pretty text-red-950">
+                    {step.alt
+                      ? "맨 위 경고의 남은 시간도 다시 계산했어요. 계단·에스컬레이터로 가지 마세요."
+                      : "아래 ‘역무원에게 보이기’를 눌러 도움을 받으세요. 계단·에스컬레이터로 가지 마세요."}
+                  </AlertDescription>
+                </Alert>
+              )}
+              {step.elevator && (
+                <Button
+                  variant="outline"
+                  className="h-11 self-start border-red-700 text-base text-red-800"
+                  onClick={() => toggleBroken(step.id)}
+                  aria-pressed={broken.has(step.id)}
+                >
+                  <Construction />
+                  {broken.has(step.id) ? "엘리베이터가 다시 움직여요" : "엘리베이터가 멈춰 있어요"}
+                </Button>
               )}
             </CardContent>
             <CardFooter className="flex gap-2 border-t-0 bg-transparent px-5">
@@ -252,7 +307,7 @@ export default function App() {
                       </AccordionTrigger>
                       <AccordionContent className="flex flex-col gap-2 pl-9 text-base">
                         <p className="text-neutral-700">
-                          {s.floor} · 약 {fmtMin(stepSeconds(s))}분
+                          {s.floor} · 약 {fmtMin(stepSeconds(s, broken))}분
                         </p>
                         <p>
                           <span className="font-semibold">보이는 것:</span> {s.look.join(", ")}
@@ -261,6 +316,12 @@ export default function App() {
                           <p className="font-medium text-red-800">
                             <AlertTriangle className="mr-1 inline size-4 align-[-2px]" />
                             {s.trap}
+                          </p>
+                        )}
+                        {s.elevator && (
+                          <p className="text-neutral-800">
+                            <span className="font-semibold">멈췄을 때:</span>{" "}
+                            {s.alt ? `${s.alt.title} (약 ${fmtMin(s.alt.extraSec)}분 더)` : "대안 엘리베이터 없음 → 역무원 도움"}
                           </p>
                         )}
                         {!now && !arrived && (
@@ -303,6 +364,36 @@ export default function App() {
                     엘리베이터만 잇는 길 하나를 느린 걸음(초당 0.6m, 가정)과 엘리베이터
                     대기(1회 90초, 가정)로 재고, 남은 시간과 비교해 경고를 바꿉니다. 지도
                     대신 ‘이게 보이면 맞게 온 것’과 ‘빠지기 쉬운 함정’을 보여 줍니다.
+                  </AccordionContent>
+                </AccordionItem>
+                <AccordionItem value="fail">
+                  <AccordionTrigger className="text-base">일이 틀어졌을 때</AccordionTrigger>
+                  <AccordionContent className="text-base text-neutral-800">
+                    <b>엘리베이터가 멈추면</b> 그 단계에서 ‘엘리베이터가 멈춰 있어요’를 누르세요.
+                    돌아가는 엘리베이터(예시)와 늘어난 시간을 보여 주고 맨 위 경고를 다시 계산합니다.
+                    대안이 없으면 역무원에게 보일 카드로 넘깁니다. <b>시간이 모자라면</b> 경고가
+                    ‘놓쳐요’로 바뀌고 같은 카드를 안내합니다. <b>느린 회선·저사양 폰</b>: 길 정보는
+                    모두 앱 안에 들어 있어(약 120KB) 한 번 열린 뒤에는 역 안에서 전파가 끊겨도
+                    그대로 동작하고, 애니메이션·지도 그림 없이 글자로만 안내합니다.
+                  </AccordionContent>
+                </AccordionItem>
+                <AccordionItem value="verify">
+                  <AccordionTrigger className="text-base">실제로 덜 헤매는지 어떻게 확인하나요</AccordionTrigger>
+                  <AccordionContent className="flex flex-col gap-2 text-base text-neutral-800">
+                    <p>
+                      아직 검증하지 않은 <b>가설</b>입니다. 예시 데이터라 실제 역에서 쓴 결과는 없습니다.
+                    </p>
+                    <p>
+                      <b>방법:</b> 보행 보조기를 쓰는 65세 이상 5명이 같은 경로를 (가) 지도 앱
+                      (나) 이 화면으로 걷습니다. 잘못 든 횟수, 타는 곳 도착까지 걸린 시간, 도움을
+                      청한 횟수를 잽니다.
+                    </p>
+                    <p>
+                      <b>실패 판정:</b> (나)에서 5명 중 2명 이상이 계단·에스컬레이터 쪽으로 한 번
+                      이상 잘못 들거나, (가)보다 도착이 빨라지지 않으면 실패로 봅니다. 경고가
+                      ‘여유 있음’이라 했는데 출발 뒤 도착한 사람이 1명이라도 있으면 시간 가정(초당
+                      0.6m, 엘리베이터 90초)을 고칩니다.
+                    </p>
                   </AccordionContent>
                 </AccordionItem>
                 <AccordionItem value="scope">
@@ -350,13 +441,15 @@ export default function App() {
                   <Button
                     key={l.label}
                     variant="outline"
-                    className="h-auto min-h-12 justify-start py-2 text-left text-base whitespace-normal"
+                    className="h-auto min-h-12 flex-col items-start gap-0.5 py-2 text-left text-base whitespace-normal"
                     onClick={() => {
                       goTo(l.stepIndex)
+                      setLocated(l)
                       setLostOpen(false)
                     }}
                   >
-                    {l.label}
+                    <span className="font-semibold">{l.label}</span>
+                    <span className="text-sm font-normal text-neutral-700">{l.clue}</span>
                   </Button>
                 ))}
                 <Separator className="my-1" />
